@@ -1,0 +1,1 @@
+"""LipaPamoja backend application."""
