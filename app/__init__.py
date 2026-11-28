@@ -1,1 +1,1 @@
-"""LipaPamoja backend application."""
+"""One Trust backend application."""

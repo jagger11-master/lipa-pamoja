@@ -1,21 +1,12 @@
 """Payment schemas."""
-from pydantic import BaseModel, field_validator
-from typing import Optional
-from datetime import datetime
+from typing import Literal, Optional
 
+from pydantic import BaseModel, ConfigDict
 
-def validate_phone(phone: str) -> str:
-    """Validate Tanzania phone number format."""
-    clean = "".join(c for c in str(phone) if c.isdigit())
-    if len(clean) < 9:
-        raise ValueError("Phone number must be at least 9 digits")
-    if not clean.startswith("255") and not clean.startswith("0"):
-        clean = "255" + clean[-9:] if len(clean) == 9 else "255" + clean
-    elif clean.startswith("0"):
-        clean = "255" + clean[1:]
-    if len(clean) != 12:
-        raise ValueError("Invalid phone number format")
-    return clean
+from app.schemas.group_schema import validate_phone
+from pydantic import field_validator
+
+Channel = Literal["TZ-VODACOM-C2B", "TZ-AIRTEL-C2B", "TZ-TIGO-C2B", "TZ-HALOTEL-C2B"]
 
 
 class PaymentInitiateRequest(BaseModel):
@@ -23,6 +14,8 @@ class PaymentInitiateRequest(BaseModel):
 
     group_id: str
     phone_number: str
+    # Optional: detected from the phone number prefix when omitted.
+    channel: Optional[Channel] = None
 
     @field_validator("phone_number")
     @classmethod
@@ -33,14 +26,33 @@ class PaymentInitiateRequest(BaseModel):
 class PaymentInitiateResponse(BaseModel):
     """Initiate payment response."""
 
-    payment_url: str
-    amount: int
     transaction_id: str
-    provider_reference: str  # Use this in webhook for testing
+    provider_reference: Optional[str] = None  # Tembo collection id
+    amount: int
+    channel: str
+    status: str  # INITIATED | SUCCESS | FAILED
+    provider_status: Optional[str] = None
+    payment_url: Optional[str] = None  # Tembo uses a USSD push, so there is no payment link
+    message: str
 
 
-class WebhookPayload(BaseModel):
-    """Payment webhook payload."""
-
-    provider_reference: str
+class PaymentStatusResponse(BaseModel):
+    transaction_id: str
+    participant_id: str
+    group_id: str
+    amount: int
+    channel: Optional[str] = None
     status: str
+    provider_status: Optional[str] = None
+    provider_status_code: Optional[str] = None
+    provider_error: Optional[str] = None
+
+
+class TemboCallback(BaseModel):
+    """Tembo collection callback. Only `id` is trusted; the status is re-fetched from Tembo."""
+
+    model_config = ConfigDict(extra="allow")
+
+    id: str
+    idempotencyKey: Optional[str] = None
+    status: Optional[str] = None

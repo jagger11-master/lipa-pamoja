@@ -1,0 +1,774 @@
+<!doctype html>
+<html lang="sw">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One Trust</title>
+<style>
+  /* Black & white theme. White by default (or the system setting); the ◐ button switches. */
+  :root {
+    color-scheme: light;
+    --page: #f5f5f5; --surface: #ffffff; --surface-2: #f2f2f2; --border: #dedede; --grid: #ebebeb;
+    --text: #000000; --muted: #5c5c5c; --accent: #000000; --on-accent: #ffffff;
+    --good-text: #0b6b1d; --warn-text: #7a5200; --bad-text: #b3261e; --radius: 14px;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #000000; --surface: #0e0e0e; --surface-2: #1a1a1a; --border: #2c2c2c; --grid: #222222;
+    --text: #ffffff; --muted: #a3a3a3; --accent: #ffffff; --on-accent: #000000;
+    --good-text: #6fdc82; --warn-text: #f5c451; --bad-text: #ff8a80;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --page: #000000; --surface: #0e0e0e; --surface-2: #1a1a1a; --border: #2c2c2c; --grid: #222222;
+      --text: #ffffff; --muted: #a3a3a3; --accent: #ffffff; --on-accent: #000000;
+      --good-text: #6fdc82; --warn-text: #f5c451; --bad-text: #ff8a80;
+    }
+  }
+  #themeBtn { width: 38px; height: 34px; padding: 0; font-size: 17px; line-height: 1; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 5; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .logo { width: 34px; height: 34px; border-radius: 9px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font-weight: 700; font-size: 14px; }
+  h1 { font-size: 17px; margin: 0; } h2 { font-size: 15px; margin: 0 0 4px; } h3 { font-size: 14px; margin: 0; }
+  .muted { color: var(--muted); } .small { font-size: 12px; }
+  .layout { display: grid; grid-template-columns: 300px 1fr; gap: 18px; max-width: 1280px; margin: 0 auto; padding: 18px 20px 60px; }
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    #campaigns { max-height: 230px; overflow-y: auto; }
+  }
+  .logo { flex-shrink: 0; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; min-width: 0; }
+  .stack { display: grid; gap: 14px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .spread { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+  button, select, input { font: inherit; font-size: 14px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); padding: 8px 12px; }
+  button { cursor: pointer; } button:hover:not(:disabled) { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  button:disabled { opacity: .55; cursor: progress; }
+  input { min-width: 0; width: 100%; }
+  .campaign { display: block; width: 100%; text-align: left; padding: 12px; margin-top: 8px; background: var(--surface); }
+  .campaign.active { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+  .bar { height: 8px; border-radius: 4px; background: var(--grid); overflow: hidden; margin-top: 6px; }
+  .bar > div { height: 100%; border-radius: 4px; background: var(--accent); }
+  .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+  @media (max-width: 1100px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+  .kpi .label { color: var(--muted); font-size: 12px; }
+  .kpi .value { font-size: 21px; font-weight: 650; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 900px) { .two { grid-template-columns: 1fr; } }
+  .big { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .note { font-size: 12px; color: var(--muted); background: var(--surface-2); border-radius: 8px; padding: 8px 10px; margin-top: 10px; }
+  .badge { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+  .badge.good { color: var(--good-text); } .badge.warn { color: var(--warn-text); } .badge.bad { color: var(--bad-text); } .badge.info { color: var(--text); }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  td { padding: 10px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .likely { min-width: 120px; }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .actions select { padding: 6px 8px; font-size: 13px; } .actions button { padding: 6px 10px; font-size: 13px; }
+  .insight { font-size: 15px; min-height: 48px; white-space: pre-wrap; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--surface); padding: 10px 16px; border-radius: 10px; font-size: 14px; display: none; z-index: 50; max-width: 90vw; }
+  dialog { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); padding: 18px; width: min(680px, 94vw); }
+  dialog::backdrop { background: rgba(0,0,0,.45); }
+  .crow { display: grid; grid-template-columns: 1.2fr 1.2fr .9fr auto; gap: 8px; margin-top: 8px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; } .seg button.on { background: var(--accent); color: var(--on-accent); }
+  .empty { text-align: center; padding: 40px 10px; color: var(--muted); }
+  .err { color: var(--bad-text); font-size: 13px; margin-top: 8px; white-space: pre-wrap; }
+  .pill { font-size: 12px; margin-top: 4px; }
+  header { flex-wrap: wrap; }
+  .tabs { display: inline-flex; gap: 4px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 11px; padding: 3px; }
+  .tabs button { border: 0; background: transparent; padding: 7px 14px; border-radius: 8px; font-weight: 500; }
+  .tabs button.on { background: var(--accent); color: var(--on-accent); }
+  .view { display: none; } .view.on { display: block; }
+  .page { max-width: 1280px; margin: 0 auto; padding: 18px 20px 60px; }
+  textarea { font: inherit; font-size: 15px; width: 100%; min-height: 110px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); padding: 10px 12px; resize: vertical; }
+  .kpis6 { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
+  @media (max-width: 1100px) { .kpis6 { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 600px) { .kpis6 { grid-template-columns: repeat(2, 1fr); } }
+  .pos { color: var(--good-text); } .neg { color: var(--bad-text); }
+  .alerts { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+  .alerts li { font-size: 13px; padding: 7px 10px; border-radius: 8px; background: var(--surface-2); border-left: 3px solid var(--bad-text); }
+  .prow { display: grid; grid-template-columns: 170px 1fr 140px auto; gap: 8px; margin-top: 8px; align-items: center; }
+  @media (max-width: 700px) { .prow { grid-template-columns: 1fr 1fr; } }
+  .prow.missing input[type=number] { border-color: var(--bad-text); }
+  .netbar { height: 8px; background: var(--grid); border-radius: 4px; position: relative; min-width: 80px; }
+  .netbar > div { position: absolute; top: 0; height: 100%; border-radius: 4px; }
+  .netbar .p { left: 50%; background: var(--accent); } .netbar .n { right: 50%; background: var(--bad-text); }
+  .chatbox { display: flex; flex-direction: column; gap: 10px; min-height: 320px; max-height: 60vh; overflow-y: auto; padding: 4px 2px 10px; }
+  .bubble { max-width: 85%; padding: 10px 13px; border-radius: 14px; white-space: pre-wrap; font-size: 15px; }
+  .bubble.me { align-self: flex-end; background: var(--accent); color: var(--on-accent); border-bottom-right-radius: 4px; }
+  .bubble.ai { align-self: flex-start; background: var(--surface-2); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+  .bubble .who { display: block; font-size: 11px; font-weight: 600; opacity: .7; margin-bottom: 2px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+  .chips button { font-size: 13px; padding: 6px 10px; border-radius: 999px; }
+  .askrow { display: flex; gap: 8px; } .askrow input { flex: 1; }
+</style>
+<script>
+  // Apply the saved theme before the page renders (no flash).
+  try { const t = localStorage.getItem('ot-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">OT</div>
+    <div><h1>One Trust</h1><div class="small muted">Makusanyo ya malipo na akili ya kifedha</div></div>
+  </div>
+  <nav class="tabs" aria-label="Sehemu">
+    <button data-view="today" class="on">📒 Biashara ya Leo</button>
+    <button data-view="collections">💰 Makusanyo</button>
+    <button data-view="muha">🤖 Muulize Muha</button>
+  </nav>
+  <div class="row">
+    <span class="badge info" id="providerBadge" title="Malipo yanaenda kwenye akaunti halisi za pesa za simu">● Pesa za simu</span>
+    <button id="themeBtn" type="button" aria-label="Badilisha mandhari nyeusi au nyeupe">◐</button>
+  </div>
+</header>
+
+<!-- ============ BIASHARA YA LEO ============ -->
+<section class="view on" id="view-today">
+  <div class="page stack">
+    <div class="card">
+      <div class="spread">
+        <div><h2 style="font-size:18px">Biashara ya Leo</h2>
+          <div class="small muted">Rekodi manunuzi, mauzo, gharama na makusanyo — Muha anakuhesabia faida au hasara.</div></div>
+        <div class="row"><label class="small muted" for="dayPick">Tarehe</label><input type="date" id="dayPick" style="width:auto"></div>
+      </div>
+    </div>
+
+    <section class="kpis6" id="dayKpis"></section>
+
+    <section class="two">
+      <div class="card">
+        <h3>Mwambie Muha kilichotokea</h3>
+        <div class="small muted">Andika kwa Kiswahili au Kiingereza. Muha atasoma, wewe utathibitisha kabla ya kuhifadhi.</div>
+        <textarea id="note" style="margin-top:10px" placeholder="Mfano: Leo nimeuza mchele kilo 20 kwa elfu 3 kila moja, nimenunua sukari kwa laki 1, nauli elfu 5, Juma amelipa deni elfu 10, Neema amechukua mafuta ya elfu 8 kwa mkopo."></textarea>
+        <div class="row" style="margin-top:10px;justify-content:flex-end">
+          <button id="manualBtn" type="button">+ Ongeza kwa mkono</button>
+          <button id="parseBtn" class="primary" type="button">🤖 Muha asome</button>
+        </div>
+        <div id="preview"></div>
+      </div>
+      <div class="card">
+        <div class="spread"><h3>Ripoti ya Muha</h3>
+          <div class="seg"><button data-dlang="sw" class="on">Kiswahili</button><button data-dlang="en">English</button></div></div>
+        <div id="daySummary" class="insight muted" style="margin-top:10px">Inapakia…</div>
+        <ul class="alerts" id="dayAlerts"></ul>
+      </div>
+    </section>
+
+    <section class="two">
+      <div class="card">
+        <h3>Rekodi za siku</h3>
+        <div id="dayEntries" class="small muted" style="margin-top:8px">Inapakia…</div>
+      </div>
+      <div class="card">
+        <h3>Siku 7 zilizopita</h3>
+        <div id="weekTable" class="small muted" style="margin-top:8px">Inapakia…</div>
+      </div>
+    </section>
+  </div>
+</section>
+
+<!-- ============ MAKUSANYO ============ -->
+<section class="view" id="view-collections">
+  <div class="layout">
+    <aside class="stack">
+      <div class="card">
+        <div class="spread"><h2>Kampeni</h2><button class="primary" id="newBtn">+ Kampeni mpya</button></div>
+        <div id="campaigns"><div class="muted small">Inapakia…</div></div>
+      </div>
+    </aside>
+    <main id="main" class="stack">
+      <div class="card empty">Chagua kampeni, au unda mpya.</div>
+    </main>
+  </div>
+</section>
+
+<!-- ============ MUULIZE MUHA ============ -->
+<section class="view" id="view-muha">
+  <div class="page" style="max-width:860px">
+    <div class="card">
+      <div class="spread"><div><h2 style="font-size:18px">🤖 Muulize Muha</h2>
+        <div class="small muted">Msaidizi wako wa biashara. Anajibu kutokana na rekodi zako halisi pekee.</div></div>
+        <button id="clearChat" type="button">Anza upya</button></div>
+      <div class="chatbox" id="chatbox"></div>
+      <div class="chips" id="chips"></div>
+      <form class="askrow" id="askForm">
+        <input id="askInput" placeholder="Uliza chochote kuhusu biashara yako…" autocomplete="off">
+        <button class="primary" type="submit">Tuma</button>
+      </form>
+    </div>
+  </div>
+</section>
+
+<dialog id="newDialog">
+  <form id="newForm" method="dialog">
+    <div class="spread"><h2>Kampeni mpya ya makusanyo</h2><button type="button" id="closeNew">✕</button></div>
+    <label class="small muted">Jina la kampeni</label>
+    <input name="title" required placeholder="mf. Ada ya shule Desemba">
+    <div class="row" style="margin-top:12px">
+      <div class="seg"><button type="button" id="modeCustom" class="on">Kiasi kwa kila mteja</button><button type="button" id="modeEqual">Gawa jumla sawa</button></div>
+    </div>
+    <div id="totalWrap" style="display:none;margin-top:10px">
+      <label class="small muted">Jumla (TZS)</label>
+      <input name="total" type="number" min="1" placeholder="mf. 400000">
+    </div>
+    <div class="small muted" style="margin-top:12px">Wateja</div>
+    <div id="rows"></div>
+    <button type="button" id="addRow" style="margin-top:8px">+ Ongeza mteja</button>
+    <label class="row small" style="margin-top:12px;cursor:pointer">
+      <input type="checkbox" id="notifyNew" style="width:auto"> ✉ Tuma SMS kwa kila mteja kuhusu deni lake (Briq)
+    </label>
+    <div class="err" id="newErr"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:14px">
+      <button type="button" id="cancelNew">Ghairi</button>
+      <button class="primary" type="submit" id="createBtn">Unda kampeni</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="qrDialog">
+  <div class="spread"><h2>Msimbo QR wa kampeni</h2><button type="button" onclick="this.closest('dialog').close()">✕</button></div>
+  <div style="text-align:center;margin-top:10px"><img id="qrImg" alt="Msimbo QR wa malipo" style="max-width:260px;width:100%;background:#fff;padding:8px;border-radius:8px"></div>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API = window.location.origin;
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const tzs = (n) => `${Math.round(n || 0).toLocaleString('en-US')} TZS`;
+const CHANNELS = { '': 'Tambua mtandao', 'TZ-VODACOM-C2B': 'M-Pesa', 'TZ-AIRTEL-C2B': 'Airtel Money', 'TZ-TIGO-C2B': 'Mixx by Yas', 'TZ-HALOTEL-C2B': 'HaloPesa' };
+const KIND = { sale: 'Mauzo', collection: 'Makusanyo ya deni', purchase: 'Manunuzi ya bidhaa', expense: 'Gharama', credit_sale: 'Mkopo wa bidhaa' };
+const state = { view: 'today', current: null, lang: 'sw', dlang: 'sw', polls: {}, chat: [] };
+
+function toast(msg, ms = 3500) {
+  const t = $('#toast'); t.textContent = msg; t.style.display = 'block';
+  clearTimeout(toast._t); toast._t = setTimeout(() => (t.style.display = 'none'), ms);
+}
+function errorText(body, status) {
+  const d = body && body.detail;
+  if (!d) return `Ombi limeshindikana (HTTP ${status})`;
+  if (typeof d === 'string') return d;
+  if (Array.isArray(d)) return d.map((e) => `${(e.loc || []).slice(1).join(' → ')}: ${String(e.msg || '').replace('Value error, ', '')}`).join('\n');
+  if (d.message) return d.provider_message ? `${d.message} — ${d.provider_message}` : d.message;
+  return JSON.stringify(d);
+}
+async function api(path, opts = {}) {
+  const r = await fetch(API + path, { headers: { 'Content-Type': 'application/json' }, ...opts });
+  const body = await r.json().catch(() => null);
+  if (!r.ok) throw Object.assign(new Error(errorText(body, r.status)), { status: r.status, body });
+  return body;
+}
+const when = (iso) => {
+  if (!iso) return '';
+  const t = new Date(iso.endsWith('Z') || iso.includes('+') ? iso : iso + 'Z');
+  return t.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+};
+const SIKU = ['Jumapili', 'Jumatatu', 'Jumanne', 'Jumatano', 'Alhamisi', 'Ijumaa', 'Jumamosi'];
+const dayLabel = (iso) => { const d = new Date(iso + 'T00:00:00'); return `${SIKU[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}`; };
+const localToday = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const kpi = (label, value, cls = '') => `<div class="card kpi"><div class="label">${label}</div><div class="value ${cls}">${value}</div></div>`;
+
+/* ---------- tabs ---------- */
+function showView(v) {
+  state.view = v;
+  $$('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
+  $$('.view').forEach((s) => s.classList.toggle('on', s.id === `view-${v}`));
+  if (v === 'today') loadDay();
+  if (v === 'collections') loadCampaigns().then(() => {
+    if (!state.current) { const first = $('#campaigns .campaign'); if (first) openCampaign(first.dataset.id); }
+  });
+  if (v === 'muha') { renderChat(); $('#askInput').focus(); }
+}
+$$('.tabs button').forEach((b) => b.onclick = () => { history.replaceState(null, '', `#${b.dataset.view}`); showView(b.dataset.view); });
+
+/* =================== BIASHARA YA LEO =================== */
+$('#dayPick').value = localToday();
+$('#dayPick').onchange = () => loadDay();
+
+async function loadDay() {
+  const day = $('#dayPick').value || localToday();
+  try {
+    const r = await api(`/business/daily?date=${day}`);
+    renderDay(r);
+    loadDaySummary(day);
+  } catch (e) { $('#dayKpis').innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
+}
+
+function renderDay(r) {
+  const f = r.figures;
+  const netCls = f.net >= 0 ? 'pos' : 'neg';
+  $('#dayKpis').innerHTML =
+    kpi('Mapato (pesa iliyoingia)', tzs(f.cash_in)) +
+    kpi('Matumizi (pesa iliyotoka)', tzs(f.cash_out)) +
+    kpi(f.net >= 0 ? '▲ Faida' : '▼ Hasara', tzs(Math.abs(f.net)), netCls) +
+    kpi('Mauzo', tzs(f.sales)) +
+    kpi('Makusanyo ya deni', tzs(f.collections + f.app_collections)) +
+    kpi('Bidhaa kwa mkopo', tzs(f.credit_given));
+  $('#dayAlerts').innerHTML = (r.alerts || []).filter((a) => !a.startsWith('Hakuna kilichorekodiwa')).map((a) => `<li>⚠ ${esc(a)}</li>`).join('');
+
+  $('#dayEntries').className = 'small';
+  const appLine = f.app_collections ? `<tr><td><span class="badge good">Makusanyo (programu)</span></td><td>Malipo ya simu kupitia One Trust</td><td class="num">${tzs(f.app_collections)}</td><td></td></tr>` : '';
+  $('#dayEntries').innerHTML = (r.entries.length || f.app_collections) ? `<div class="table-wrap"><table>
+    <thead><tr><th>Aina</th><th>Maelezo</th><th class="num">Kiasi</th><th></th></tr></thead><tbody>
+    ${r.entries.map((e) => `<tr><td><span class="badge ${['sale', 'collection'].includes(e.kind) ? 'good' : e.kind === 'credit_sale' ? 'warn' : 'bad'}">${esc(KIND[e.kind])}</span></td>
+      <td>${esc(e.description)}${e.quantity != null && e.unit_price != null ? `<div class="small muted">${e.quantity} × ${tzs(e.unit_price)}</div>` : ''}</td>
+      <td class="num">${tzs(e.amount)}</td><td><button class="delEntry" data-id="${esc(e.id)}" title="Futa">✕</button></td></tr>`).join('')}
+    ${appLine}</tbody></table></div>` : '<span class="muted">Hakuna rekodi za siku hii bado. Mwambie Muha kilichotokea.</span>';
+
+  const max = Math.max(1, ...r.last_7_days.map((d) => Math.abs(d.net)));
+  $('#weekTable').className = 'small';
+  $('#weekTable').innerHTML = `<div class="table-wrap"><table>
+    <thead><tr><th>Siku</th><th class="num">Mapato</th><th class="num">Matumizi</th><th class="num">Faida/Hasara</th><th></th></tr></thead><tbody>
+    ${r.last_7_days.map((d) => {
+      const w = Math.round((Math.abs(d.net) / max) * 50);
+      return `<tr><td>${dayLabel(d.date)}</td><td class="num">${d.cash_in || d.cash_out ? tzs(d.cash_in) : '—'}</td><td class="num">${d.cash_in || d.cash_out ? tzs(d.cash_out) : '—'}</td>
+        <td class="num ${d.net >= 0 ? 'pos' : 'neg'}">${!d.cash_in && !d.cash_out ? '<span class="muted">—</span>' : `${d.net >= 0 ? '▲' : '▼'} ${tzs(Math.abs(d.net))}`}</td>
+        <td><div class="netbar" title="${d.net >= 0 ? 'Faida' : 'Hasara'}">${d.net ? `<div class="${d.net >= 0 ? 'p' : 'n'}" style="width:${w}%"></div>` : ''}</div></td></tr>`;
+    }).join('')}
+    <tr><td><strong>Jumla ya wiki</strong></td><td class="num"><strong>${tzs(r.week_totals.cash_in)}</strong></td><td class="num"><strong>${tzs(r.week_totals.cash_out)}</strong></td>
+      <td class="num ${r.week_totals.net >= 0 ? 'pos' : 'neg'}"><strong>${r.week_totals.net >= 0 ? '▲' : '▼'} ${tzs(Math.abs(r.week_totals.net))}</strong></td><td></td></tr>
+    </tbody></table></div>`;
+}
+
+async function loadDaySummary(day) {
+  const el = $('#daySummary'); el.className = 'insight muted'; el.textContent = 'Muha anaandaa ripoti…';
+  try {
+    const s = await api(`/business/daily/summary?date=${day}&lang=${state.dlang}`);
+    el.className = 'insight'; el.textContent = s.text;
+  } catch (e) { el.className = 'insight err'; el.textContent = e.message; }
+}
+$$('[data-dlang]').forEach((b) => b.onclick = () => {
+  state.dlang = b.dataset.dlang; $$('[data-dlang]').forEach((x) => x.classList.toggle('on', x === b));
+  loadDaySummary($('#dayPick').value || localToday());
+});
+
+document.addEventListener('click', async (ev) => {
+  const b = ev.target.closest('button.delEntry'); if (!b) return;
+  if (!confirm('Futa rekodi hii?')) return;
+  try { await api(`/business/entries/${encodeURIComponent(b.dataset.id)}`, { method: 'DELETE' }); toast('Rekodi imefutwa'); loadDay(); }
+  catch (e) { toast(e.message, 5000); }
+});
+
+/* --- Muha reads the note; owner confirms --- */
+let previewSource = 'manual';
+function previewRow(e = {}) {
+  const opts = Object.entries(KIND).map(([k, l]) => `<option value="${k}" ${e.kind === k ? 'selected' : ''}>${l}</option>`).join('');
+  return `<div class="prow ${e.amount == null && e.kind ? 'missing' : ''}">
+    <select class="pk">${opts}</select>
+    <input class="pd" value="${esc(e.description || '')}" placeholder="Maelezo">
+    <input class="pa" type="number" min="0" value="${e.amount ?? ''}" placeholder="Kiasi TZS" data-q="${e.quantity ?? ''}" data-u="${e.unit_price ?? ''}">
+    <button type="button" class="prm" title="Ondoa">✕</button></div>`;
+}
+function showPreview(entries, source) {
+  previewSource = source;
+  const missing = entries.some((e) => e.amount == null);
+  $('#preview').innerHTML = `<div class="note" style="margin-top:12px">
+      ${source === 'ai' ? '🤖 Muha amesoma rekodi hizi. Hakiki, rekebisha kama inahitajika, kisha hifadhi.' : 'Ongeza rekodi zako, kisha hifadhi.'}
+      ${missing ? '<br><strong>⚠ Weka kiasi pale ambapo Muha hakukipata.</strong>' : ''}</div>
+    <div id="prows">${entries.map(previewRow).join('')}</div>
+    <div class="row" style="margin-top:10px;justify-content:space-between">
+      <button type="button" id="addPrev">+ Mstari</button>
+      <div class="row"><button type="button" id="cancelPrev">Ghairi</button><button type="button" class="primary" id="savePrev">💾 Hifadhi</button></div>
+    </div><div class="err" id="prevErr"></div>`;
+  $('#addPrev').onclick = () => $('#prows').insertAdjacentHTML('beforeend', previewRow({ kind: 'sale' }));
+  $('#cancelPrev').onclick = () => { $('#preview').innerHTML = ''; };
+  $('#savePrev').onclick = savePreview;
+}
+document.addEventListener('click', (ev) => { const b = ev.target.closest('button.prm'); if (b) b.closest('.prow').remove(); });
+
+$('#manualBtn').onclick = () => showPreview([{ kind: 'sale', description: '', amount: null }], 'manual');
+$('#parseBtn').onclick = async () => {
+  const note = $('#note').value.trim();
+  if (note.length < 3) { toast('Andika kwanza kilichotokea leo.'); return; }
+  const b = $('#parseBtn'); b.disabled = true; b.textContent = '🤖 Muha anasoma…';
+  try {
+    const r = await api('/business/journal/parse', { method: 'POST', body: JSON.stringify({ note }) });
+    if (r.source !== 'ai') { toast('Muha hapatikani sasa — ongeza rekodi kwa mkono.', 5000); showPreview([{ kind: 'sale', description: '', amount: null }], 'manual'); }
+    else if (!r.entries.length) toast('Muha hakupata miamala kwenye maelezo haya. Jaribu kuandika kwa undani zaidi.', 5000);
+    else showPreview(r.entries, 'ai');
+  } catch (e) { toast(e.message, 5000); } finally { b.disabled = false; b.textContent = '🤖 Muha asome'; }
+};
+
+async function savePreview() {
+  const rows = $$('#prows .prow').map((r) => ({
+    kind: $('.pk', r).value, description: $('.pd', r).value.trim(), amount: $('.pa', r).value,
+    quantity: $('.pa', r).dataset.q, unit_price: $('.pa', r).dataset.u,
+  }));
+  if (!rows.length) { $('#prevErr').textContent = 'Hakuna rekodi za kuhifadhi.'; return; }
+  if (rows.some((r) => r.amount === '' || Number(r.amount) < 0)) { $('#prevErr').textContent = 'Kila rekodi inahitaji kiasi (TZS).'; return; }
+  if (rows.some((r) => !r.description)) { $('#prevErr').textContent = 'Kila rekodi inahitaji maelezo.'; return; }
+  const entries = rows.map((r) => ({
+    kind: r.kind, description: r.description, amount: Math.round(Number(r.amount)),
+    ...(r.quantity !== '' ? { quantity: Number(r.quantity) } : {}), ...(r.unit_price !== '' ? { unit_price: Number(r.unit_price) } : {}),
+  }));
+  $('#savePrev').disabled = true;
+  try {
+    const res = await api('/business/entries', { method: 'POST', body: JSON.stringify({ entry_date: $('#dayPick').value || localToday(), source: previewSource, entries }) });
+    toast(`💾 Rekodi ${res.saved} zimehifadhiwa`);
+    $('#preview').innerHTML = ''; $('#note').value = '';
+    loadDay();
+  } catch (e) { $('#prevErr').textContent = e.message; $('#savePrev').disabled = false; }
+}
+
+/* =================== MAKUSANYO =================== */
+function statusBadge(status) {
+  const map = { PAID: ['good', '✓ Imelipwa'], PARTIAL: ['warn', '◐ Sehemu'], OPEN: ['info', '○ Wazi'], PENDING: ['warn', '● Inasubiri'] };
+  const [cls, label] = map[status] || ['info', status];
+  return `<span class="badge ${cls}">${label}</span>`;
+}
+function riskBadge(risk) {
+  const map = { LOW: ['good', '✓ Hatari ndogo'], MEDIUM: ['warn', '● Hatari ya kati'], HIGH: ['bad', '▲ Hatari kubwa'] };
+  const [cls, label] = map[risk] || ['info', risk];
+  return `<span class="badge ${cls}">${label}</span>`;
+}
+
+async function loadCampaigns() {
+  try {
+    const list = await api('/groups');
+    $('#campaigns').innerHTML = list.length ? list.map((g) => {
+      const pct = g.total_amount ? Math.min(100, (g.total_collected / g.total_amount) * 100) : 0;
+      return `<button class="campaign ${state.current === g.id ? 'active' : ''}" data-id="${esc(g.id)}">
+        <div class="spread"><strong>${esc(g.title)}</strong>${statusBadge(g.status)}</div>
+        <div class="small muted">${tzs(g.total_collected)} kati ya ${tzs(g.total_amount)} · ${g.paid_count}/${g.participants_count} wamelipa</div>
+        <div class="bar"><div style="width:${pct}%"></div></div></button>`;
+    }).join('') : '<div class="muted small" style="margin-top:8px">Hakuna kampeni bado.</div>';
+  } catch (e) { $('#campaigns').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+$('#campaigns').addEventListener('click', (ev) => { const b = ev.target.closest('.campaign'); if (b) openCampaign(b.dataset.id); });
+
+async function openCampaign(id) {
+  state.current = id;
+  loadCampaigns();
+  $('#main').innerHTML = '<div class="card muted">Inapakia…</div>';
+  try {
+    const d = await api(`/groups/${encodeURIComponent(id)}/dashboard?include_insight=false`);
+    renderDashboard(d);
+    loadInsight();
+  } catch (e) { $('#main').innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
+}
+async function refreshDashboard() {
+  if (!state.current) return;
+  try {
+    const d = await api(`/groups/${encodeURIComponent(state.current)}/dashboard?include_insight=false`);
+    const insight = $('#insight') ? $('#insight').textContent : '';
+    renderDashboard(d);
+    if (insight) { $('#insight').className = 'insight'; $('#insight').textContent = insight; }
+    loadCampaigns();
+  } catch (e) { toast(e.message); }
+}
+
+function renderDashboard(d) {
+  const f = d.forecast;
+  const model = f.model === 'logistic_regression' ? 'Logistic regression' : 'Historia ya malipo (Bayesian)';
+  $('#main').innerHTML = `
+    <div class="card"><div class="spread">
+      <div><h2 style="font-size:18px">${esc(d.title)}</h2><div class="small muted">Kampeni ${esc(d.group_id)}</div></div>
+      <div class="row">${statusBadge(d.status)}
+        <button id="remindBtn" class="primary" title="Kila mteja anayedaiwa anapokea ombi moja la malipo kwenye simu">📲 Omba malipo kwa wanaodaiwa</button>
+        <button id="smsBtn" title="Kikumbusho cha SMS kupitia Briq — kinafanya kazi kwenye simu yoyote">✉ SMS kikumbusho</button>
+        <button id="qrBtn">Msimbo QR</button></div>
+    </div></div>
+    <section class="kpis">
+      ${kpi('Jumla inayotarajiwa', tzs(d.total_expected))}
+      ${kpi('Imekusanywa', tzs(d.total_collected))}
+      ${kpi('Inayodaiwa', tzs(d.outstanding))}
+      ${kpi('Waliolipa', `${d.customers_paid} / ${d.customers_total}`)}
+      <div class="card kpi"><div class="label">Ukamilifu</div><div class="value">${d.completion_pct}%</div>
+        <div class="bar"><div style="width:${Math.min(100, d.completion_pct)}%"></div></div></div>
+    </section>
+    <section class="two">
+      <div class="card">
+        <h3>Utabiri wa Muha</h3>
+        <div class="small muted">Inatarajiwa kukusanywa</div>
+        <div class="big">${tzs(f.expected_collection)}</div>
+        <div class="small muted">kati ya ${tzs(d.total_expected)} · ${f.expected_completion_pct}% ukamilifu unaotarajiwa</div>
+        <div class="bar"><div style="width:${Math.min(100, f.expected_completion_pct)}%"></div></div>
+        <div class="note">Mfumo: <strong>${model}</strong> · matokeo halisi ${f.training_examples}${f.train_accuracy != null ? ` · usahihi wa mafunzo ${Math.round(f.train_accuracy * 100)}%` : ''}
+          <br>Unajifunza kutoka kwa rekodi halisi za biashara hii pekee.<br>${esc(f.note)}</div>
+      </div>
+      <div class="card">
+        <div class="spread"><h3>Ushauri wa Muha</h3>
+          <div class="seg"><button data-lang="sw" class="${state.lang === 'sw' ? 'on' : ''}">Kiswahili</button><button data-lang="en" class="${state.lang === 'en' ? 'on' : ''}">English</button></div></div>
+        <div id="insight" class="insight muted" style="margin-top:10px">Muha anaandaa ushauri…</div>
+      </div>
+    </section>
+    <div class="card">
+      <h3>Wateja</h3>
+      <div class="small muted">Kila ombi la malipo linatuma ombi halisi la pesa ya simu; mteja anathibitisha kwa PIN yake.</div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Mteja</th><th class="num">Deni</th><th class="num">Amelipa</th><th>Hali</th><th>Uwezekano wa kulipa</th><th>Hatua</th></tr></thead>
+        <tbody>${d.predictions.map(customerRow).join('')}</tbody>
+      </table></div>
+    </div>
+    <div class="card">
+      <div class="spread"><h3>Shughuli za malipo</h3><span class="small muted" id="updated"></span></div>
+      <div id="activity" class="small muted" style="margin-top:8px">Inapakia…</div>
+    </div>
+    <div class="card">
+      <h3>Arifa za SMS</h3>
+      <div class="small muted">Kila ujumbe uliotumwa kwa wateja kupitia Briq.</div>
+      <div id="smsLog" class="small muted" style="margin-top:8px">Inapakia…</div>
+    </div>`;
+  loadActivity(); loadSmsLog();
+  $('#remindBtn').onclick = sendReminders;
+  $('#smsBtn').onclick = () => sendSmsReminders(null, d.customers_total - d.customers_paid);
+  $('#qrBtn').onclick = () => { $('#qrImg').src = `${API}/payments/${encodeURIComponent(d.group_id)}/qr?t=${Date.now()}`; $('#qrDialog').showModal(); };
+  $$('[data-lang]').forEach((b) => b.onclick = () => { state.lang = b.dataset.lang; $$('[data-lang]').forEach((x) => x.classList.toggle('on', x === b)); loadInsight(); });
+  Object.entries(state.polls).forEach(([pid, p]) => showPaymentState(pid, p.label, p.cls));
+}
+
+function customerRow(p) {
+  const paid = p.amount_paid >= p.amount_due;
+  const pct = Math.round(p.pay_probability * 100);
+  const options = Object.entries(CHANNELS).map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+  return `<tr data-pid="${esc(p.participant_id)}" data-phone="${esc(p.phone_number)}">
+    <td><strong>${esc(p.name)}</strong><div class="small muted">${esc(p.phone_number)}</div></td>
+    <td class="num">${tzs(p.amount_due)}</td><td class="num">${tzs(p.amount_paid)}</td>
+    <td>${statusBadge(paid ? 'PAID' : 'PENDING')}<div class="pill" id="pay-${esc(p.participant_id)}"></div></td>
+    <td class="likely"><div class="spread"><strong>${pct}%</strong>${riskBadge(p.risk)}</div>
+      <div class="bar"><div style="width:${pct}%"></div></div><div class="small muted">${esc(p.basis)}</div></td>
+    <td>${paid ? '<span class="small muted">—</span>' : `<div class="actions"><select aria-label="Mtandao">${options}</select><button class="primary req">Omba malipo</button><button class="sms1" title="Tuma kikumbusho cha SMS kwa mteja huyu">✉ SMS</button></div>`}</td>
+  </tr>`;
+}
+
+async function loadInsight() {
+  if (!state.current || !$('#insight')) return;
+  const el = $('#insight'); el.className = 'insight muted'; el.textContent = 'Muha anaandaa ushauri…';
+  try {
+    const d = await api(`/groups/${encodeURIComponent(state.current)}/dashboard?lang=${state.lang}`);
+    el.className = 'insight'; el.textContent = d.insight.text;
+  } catch (e) { el.className = 'insight err'; el.textContent = e.message; }
+}
+
+const PAY_LABEL = { SUCCESS: ['good', '✓ Imelipwa'], FAILED: ['bad', '✕ Imeshindikana'], INITIATED: ['warn', '⏳ Inasubiri PIN'] };
+const NET_NAME = { ...CHANNELS, '': '—', AUTO: 'Otomatiki', null: '—' };
+async function loadActivity() {
+  const el = $('#activity'); if (!el || !state.current) return;
+  try {
+    const list = await api(`/groups/${encodeURIComponent(state.current)}/payments`);
+    if (!list.length) { el.innerHTML = 'Hakuna maombi ya malipo bado.'; return; }
+    el.className = 'table-wrap';
+    el.innerHTML = `<table><thead><tr><th>Muda</th><th>Mteja</th><th class="num">Kiasi</th><th>Mtandao</th><th>Hali</th><th>Maelezo ya mtoa huduma</th></tr></thead><tbody>
+      ${list.map((p) => {
+        const [cls, label] = PAY_LABEL[p.status] || ['info', p.status];
+        return `<tr><td class="small">${when(p.created_at)}</td><td>${esc(p.name)}<div class="small muted">${esc(p.phone_number)}</div></td>
+          <td class="num">${tzs(p.amount)}</td><td>${esc(NET_NAME[p.channel] || p.channel)}</td><td><span class="badge ${cls}">${label}</span></td>
+          <td class="small muted">${esc([p.provider_status, p.provider_status_code].filter(Boolean).join(' · '))}${p.provider_reference ? `<div>Kumb ${esc(p.provider_reference)}</div>` : ''}</td></tr>`;
+      }).join('')}</tbody></table>`;
+    const u = $('#updated'); if (u) u.textContent = `Imesasishwa ${new Date().toLocaleTimeString('en-GB')}`;
+  } catch (e) { el.innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+}
+
+const SMS_KIND = { debt_created: 'Deni jipya', reminder: 'Kikumbusho', prompt_sent: 'Taarifa ya ombi', payment_received: 'Risiti', payment_failed: 'Malipo yameshindikana' };
+async function loadSmsLog() {
+  const el = $('#smsLog'); if (!el || !state.current) return;
+  try {
+    const list = await api(`/groups/${encodeURIComponent(state.current)}/notifications`);
+    if (!list.length) { el.innerHTML = 'Hakuna SMS iliyotumwa bado.'; return; }
+    el.className = 'table-wrap';
+    el.innerHTML = `<table><thead><tr><th>Muda</th><th>Kwa</th><th>Aina</th><th>Ujumbe</th><th>Uwasilishaji</th></tr></thead><tbody>
+      ${list.map((n) => `<tr><td class="small">${when(n.created_at)}</td><td>${esc(n.name)}<div class="small muted">${esc(n.phone_number)}</div></td>
+        <td><span class="badge info">${esc(SMS_KIND[n.kind] || n.kind)}</span></td><td class="small">${esc(n.message)}</td>
+        <td>${n.sent ? '<span class="badge good">✓ Imetumwa</span>' : `<span class="badge bad">✕ Imeshindikana</span><div class="small muted">${esc(n.error)}</div>`}</td></tr>`).join('')}
+      </tbody></table>`;
+  } catch (e) { el.innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+}
+
+async function sendSmsReminders(participantIds, count) {
+  if (!participantIds && !confirm(`Tuma kikumbusho cha SMS kwa wateja ${count} wanaodaiwa? Kila SMS inatumia salio la Briq.`)) return;
+  try {
+    const body = { method: 'sms' };
+    if (participantIds) body.participant_ids = participantIds;
+    const r = await api(`/groups/${encodeURIComponent(state.current)}/remind`, { method: 'POST', body: JSON.stringify(body) });
+    const failed = r.results.filter((x) => !x.sms_sent);
+    toast(failed.length ? `${r.message}. Imeshindikana: ${failed[0].error}` : `✉ ${r.message}`, 6000);
+    loadSmsLog();
+  } catch (e) { toast(e.message, 6000); }
+}
+document.addEventListener('click', async (ev) => {
+  const b = ev.target.closest('button.sms1'); if (!b) return;
+  b.disabled = true; await sendSmsReminders([b.closest('tr').dataset.pid]); b.disabled = false;
+});
+
+function showPaymentState(pid, label, cls) {
+  const el = document.getElementById(`pay-${pid}`);
+  if (el) el.innerHTML = `<span class="badge ${cls}">${label}</span>`;
+}
+document.addEventListener('click', async (ev) => {
+  const b = ev.target.closest('button.req'); if (!b) return;
+  const tr = b.closest('tr'); const channel = $('select', tr).value;
+  b.disabled = true;
+  try {
+    const body = { group_id: state.current, phone_number: tr.dataset.phone };
+    if (channel) body.channel = channel;
+    const r = await api('/payments/initiate', { method: 'POST', body: JSON.stringify(body) });
+    toast(r.message, 5000);
+    pollPayment(tr.dataset.pid, r.transaction_id);
+  } catch (e) {
+    if (e.status === 409 && e.body?.detail?.transaction_id) {
+      toast('Ombi tayari linasubiri kwa mteja huyu — tunaangalia hali yake.');
+      pollPayment(tr.dataset.pid, e.body.detail.transaction_id);
+    } else toast(e.message, 6000);
+  } finally { b.disabled = false; }
+});
+function pollPayment(pid, txId) {
+  const started = Date.now();
+  state.polls[pid] = { label: '⏳ Inasubiri PIN ya mteja…', cls: 'warn' };
+  showPaymentState(pid, state.polls[pid].label, 'warn');
+  const tick = async () => {
+    try {
+      const s = await api(`/payments/${encodeURIComponent(txId)}/status`);
+      if (s.status === 'SUCCESS') {
+        delete state.polls[pid]; toast('✅ Malipo yamepokelewa — risiti ya SMS imetumwa kwa mteja.', 5000);
+        await refreshDashboard(); loadInsight(); return;
+      }
+      if (s.status === 'FAILED') {
+        state.polls[pid] = { label: `✕ Imeshindikana: ${s.provider_status_code || s.provider_status || 'imekataliwa'}`, cls: 'bad' };
+        showPaymentState(pid, state.polls[pid].label, 'bad'); return;
+      }
+      if (Date.now() - started > 180000) {
+        state.polls[pid] = { label: '⏳ Bado inasubiri — angalia baadaye', cls: 'warn' };
+        showPaymentState(pid, state.polls[pid].label, 'warn'); return;
+      }
+    } catch (e) { /* hitilafu ya mtandao ya muda: endelea kuangalia */ }
+    setTimeout(tick, 4000);
+  };
+  setTimeout(tick, 4000);
+}
+async function sendReminders(ev) {
+  const b = ev.target; b.disabled = true;
+  try {
+    const r = await api(`/groups/${encodeURIComponent(state.current)}/remind`, { method: 'POST' });
+    toast(r.message, 5000);
+    r.results.forEach((x) => {
+      if (x.pushed && x.transaction_id) pollPayment(x.participant_id, x.transaction_id);
+      else showPaymentState(x.participant_id, `✕ ${x.error}`, 'bad');
+    });
+  } catch (e) { toast(e.message, 6000); } finally { b.disabled = false; }
+}
+
+/* --- new campaign --- */
+let mode = 'custom';
+function addRow(name = '', phone = '', amount = '') {
+  const div = document.createElement('div'); div.className = 'crow';
+  div.innerHTML = `<input placeholder="Jina" value="${esc(name)}" required>
+    <input placeholder="Simu (07…)" value="${esc(phone)}" required>
+    <input type="number" min="1" placeholder="Kiasi TZS" value="${esc(amount)}" class="amt" ${mode === 'equal' ? 'disabled' : ''}>
+    <button type="button" title="Ondoa">✕</button>`;
+  $('button', div).onclick = () => { if ($('#rows').children.length > 1) div.remove(); };
+  $('#rows').appendChild(div);
+}
+function setMode(m) {
+  mode = m;
+  $('#modeCustom').classList.toggle('on', m === 'custom'); $('#modeEqual').classList.toggle('on', m === 'equal');
+  $('#totalWrap').style.display = m === 'equal' ? 'block' : 'none';
+  $$('#rows .amt').forEach((i) => { i.disabled = m === 'equal'; });
+}
+$('#modeCustom').onclick = () => setMode('custom');
+$('#modeEqual').onclick = () => setMode('equal');
+$('#addRow').onclick = () => addRow();
+$('#newBtn').onclick = () => { $('#newForm').reset(); $('#rows').innerHTML = ''; $('#newErr').textContent = ''; setMode('custom'); addRow(); $('#newDialog').showModal(); };
+$('#closeNew').onclick = $('#cancelNew').onclick = () => $('#newDialog').close();
+$('#newForm').onsubmit = async (ev) => {
+  ev.preventDefault();
+  $('#newErr').textContent = '';
+  const rows = $$('#rows .crow').map((r) => { const [n, p, a] = r.querySelectorAll('input'); return { name: n.value.trim(), phone_number: p.value.trim(), amount: Number(a.value) }; });
+  const phones = rows.map((r) => r.phone_number.replace(/\D/g, '').replace(/^0/, '255').replace(/^(\d{9})$/, '255$1'));
+  if (new Set(phones).size !== phones.length) { $('#newErr').textContent = 'Kila mteja anahitaji namba tofauti ya simu.'; return; }
+  let payload;
+  if (mode === 'custom') {
+    if (rows.some((r) => !(r.amount > 0))) { $('#newErr').textContent = 'Kila mteja anahitaji kiasi zaidi ya 0.'; return; }
+    payload = { title: $('[name=title]').value.trim(), total_amount: rows.reduce((s, r) => s + r.amount, 0),
+      participants: rows.map((r) => ({ name: r.name, phone_number: r.phone_number, amount_due: r.amount })) };
+  } else {
+    const total = Number($('[name=total]').value);
+    if (!(total > 0)) { $('#newErr').textContent = 'Weka jumla ya kugawa.'; return; }
+    payload = { title: $('[name=title]').value.trim(), total_amount: total, participants: rows.map((r) => ({ name: r.name, phone_number: r.phone_number })) };
+  }
+  payload.notify_customers = $('#notifyNew').checked;
+  $('#createBtn').disabled = true;
+  try {
+    const g = await api('/groups/create', { method: 'POST', body: JSON.stringify(payload) });
+    $('#newDialog').close(); toast(g.message || 'Kampeni imeundwa', 5000);
+    await openCampaign(g.id);
+  } catch (e) { $('#newErr').textContent = e.message; } finally { $('#createBtn').disabled = false; }
+};
+
+/* =================== MUULIZE MUHA =================== */
+const CHIPS = ['Nimepata faida kiasi gani wiki hii?', 'Nani ananidai pesa nyingi zaidi?', 'Gharama zangu kubwa ni zipi?', 'Nifanye nini kuongeza faida?', 'Siku gani nilipata hasara?'];
+$('#chips').innerHTML = CHIPS.map((c) => `<button type="button">${esc(c)}</button>`).join('');
+$('#chips').onclick = (ev) => { const b = ev.target.closest('button'); if (b) askMuha(b.textContent); };
+$('#askForm').onsubmit = (ev) => { ev.preventDefault(); const q = $('#askInput').value.trim(); if (q) { $('#askInput').value = ''; askMuha(q); } };
+$('#clearChat').onclick = () => { state.chat = []; renderChat(); };
+
+function renderChat(thinking = false) {
+  const intro = '<div class="bubble ai"><span class="who">Muha</span>Habari! Mimi ni Muha, msaidizi wako wa biashara. Niulize kuhusu faida, hasara, gharama, mauzo au wateja wanaodaiwa.</div>';
+  $('#chatbox').innerHTML = intro + state.chat.map((m) =>
+    `<div class="bubble ${m.role === 'user' ? 'me' : 'ai'}">${m.role === 'user' ? '' : '<span class="who">Muha</span>'}${esc(m.content)}</div>`).join('')
+    + (thinking ? '<div class="bubble ai muted"><span class="who">Muha</span>Muha anafikiri…</div>' : '');
+  $('#chatbox').scrollTop = 1e9;
+}
+async function askMuha(q) {
+  const history = state.chat.slice(-6);
+  state.chat.push({ role: 'user', content: q }); renderChat(true);
+  try {
+    const r = await api('/business/ask', { method: 'POST', body: JSON.stringify({ question: q, history }) });
+    state.chat.push({ role: 'assistant', content: r.answer });
+  } catch (e) { state.chat.push({ role: 'assistant', content: `Samahani, kuna hitilafu: ${e.message}` }); }
+  renderChat();
+}
+
+/* =================== mandhari & muunganiko =================== */
+function currentTheme() { return document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); }
+function paintThemeBtn() {
+  const dark = currentTheme() === 'dark';
+  $('#themeBtn').textContent = dark ? '☀' : '☾';
+  $('#themeBtn').title = dark ? 'Badilisha kuwa mandhari nyeupe' : 'Badilisha kuwa mandhari nyeusi';
+}
+$('#themeBtn').onclick = () => {
+  const next = currentTheme() === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem('ot-theme', next); } catch (e) {}
+  paintThemeBtn();
+};
+paintThemeBtn();
+
+async function checkConnection() {
+  const badge = $('#providerBadge');
+  try {
+    const h = await api('/health');
+    const name = { tembo: 'Tembo', snippe: 'Snippe' }[h.payment_provider] || h.payment_provider;
+    badge.className = 'badge good'; badge.textContent = `● Imeunganishwa · malipo kupitia ${name}`;
+    badge.title = `Seva ${API} iko hewani`;
+  } catch (e) {
+    badge.className = 'badge bad'; badge.textContent = '▲ Seva haipatikani';
+    badge.title = `Imeshindwa kufikia ${API}. Iwashe kwa ./run.sh`;
+  }
+}
+checkConnection();
+setInterval(checkConnection, 10000);
+
+const VIEWS = ['today', 'collections', 'muha'];
+showView(VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today');
+window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (VIEWS.includes(v) && v !== state.view) showView(v); });
+
+// Weka kampeni iliyofunguliwa ikiwa mpya (malipo yanaweza kuthibitishwa wakati wowote).
+setInterval(() => {
+  if (state.view !== 'collections' || !state.current || document.hidden || document.querySelector('dialog[open]')) return;
+  if (document.activeElement && ['SELECT', 'INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+  refreshDashboard();
+}, 15000);
+</script>
+</body>
+</html>

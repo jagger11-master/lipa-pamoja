@@ -1,8 +1,7 @@
 """Group bill schemas."""
-from pydantic import BaseModel, field_validator
-from typing import Optional
+from pydantic import BaseModel, Field, field_validator, model_validator
+from typing import Literal, Optional
 from datetime import datetime
-from enum import Enum
 
 
 def validate_phone(phone: str) -> str:
@@ -19,19 +18,13 @@ def validate_phone(phone: str) -> str:
     return clean
 
 
-class GroupStatus(str, Enum):
-    """Group status enum."""
-
-    OPEN = "OPEN"
-    PAID = "PAID"
-    PARTIAL = "PARTIAL"
-
-
 class ParticipantInput(BaseModel):
-    """Participant input for group creation."""
+    """Participant (customer) input for campaign creation."""
 
     name: str
     phone_number: str
+    # Optional custom amount. Give it for every participant, or for none (equal split).
+    amount_due: Optional[int] = Field(default=None, gt=0)
 
     @field_validator("phone_number")
     @classmethod
@@ -40,11 +33,13 @@ class ParticipantInput(BaseModel):
 
 
 class GroupCreate(BaseModel):
-    """Create group bill payload."""
+    """Create group bill / collection campaign payload."""
 
-    title: str
+    title: str = Field(min_length=1, max_length=255)
     total_amount: int
-    participants: list[ParticipantInput]
+    participants: list[ParticipantInput] = Field(min_length=1)
+    # Send each customer an SMS (Briq) telling them about their new debt.
+    notify_customers: bool = False
 
     @field_validator("total_amount")
     @classmethod
@@ -52,6 +47,33 @@ class GroupCreate(BaseModel):
         if v <= 0:
             raise ValueError("Total amount must be positive")
         return v
+
+    @field_validator("participants")
+    @classmethod
+    def unique_phones(cls, v: list[ParticipantInput]) -> list[ParticipantInput]:
+        phones = [p.phone_number for p in v]
+        if len(phones) != len(set(phones)):
+            raise ValueError("Each participant must have a different phone number")
+        return v
+
+    @model_validator(mode="after")
+    def custom_amounts(self):
+        given = [p.amount_due for p in self.participants if p.amount_due is not None]
+        if given and len(given) != len(self.participants):
+            raise ValueError("Give amount_due for every participant, or for none (equal split)")
+        if given and sum(given) != self.total_amount:
+            raise ValueError(f"total_amount ({self.total_amount}) must equal the sum of amount_due ({sum(given)})")
+        return self
+
+
+class RemindRequest(BaseModel):
+    """How to remind unpaid customers."""
+
+    # push = mobile-money payment prompt only; sms = SMS reminder only;
+    # both = SMS reminder and payment prompt.
+    method: Literal["push", "sms", "both"] = "push"
+    # Only these customers (default: everyone who has not fully paid).
+    participant_ids: Optional[list[str]] = None
 
 
 class ParticipantResponse(BaseModel):
@@ -64,9 +86,6 @@ class ParticipantResponse(BaseModel):
     amount_paid: int
     payment_status: str
     created_at: datetime
-
-    class Config:
-        from_attributes = True
 
 
 class GroupResponse(BaseModel):
@@ -83,8 +102,16 @@ class GroupResponse(BaseModel):
     participants: list[ParticipantResponse]
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+
+class GroupListItem(BaseModel):
+    id: str
+    title: str
+    total_amount: int
+    total_collected: int
+    status: str
+    participants_count: int
+    paid_count: int
+    created_at: datetime
 
 
 class GroupSummaryResponse(BaseModel):

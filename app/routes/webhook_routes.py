@@ -1,74 +1,79 @@
 """Webhook routes for payment provider callbacks."""
+import json
 import logging
-from fastapi import APIRouter, Depends, HTTPException
+
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.database import get_db
-from app.models.payment import Payment, PaymentRecordStatus
-from app.models.participant import Participant, PaymentStatus
-from app.models.group import GroupBill, GroupStatus
-from app.schemas.payment_schema import WebhookPayload
+from app.models.payment import Payment
+from app.schemas.payment_schema import TemboCallback
+from app.services import payment_service as provider
+from app.services import snippe_client
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/webhooks", tags=["Webhooks"])
 
 
-def _update_group_progress(db: Session, group_id: str) -> None:
-    """Recalculate group status (PAID, PARTIAL, OPEN) based on participants."""
-    participants = (
-        db.query(Participant)
-        .filter(Participant.group_id == group_id)
-        .all()
-    )
-    paid_count = sum(1 for p in participants if p.payment_status == PaymentStatus.PAID)
-    total = len(participants)
+def _verify_and_apply(db: Session, payment: Payment, collection_id: str) -> dict:
+    """Re-fetch the payment from the provider (the source of truth) and apply it."""
+    try:
+        verified = provider.get_collection(collection_id)
+    except provider.TemboError as exc:
+        # Non-2xx makes the provider retry later.
+        raise HTTPException(status_code=502, detail=f"Could not verify payment with provider: {exc.reason}")
+    if verified.get("reference") and verified["reference"] != payment.id:
+        logger.warning("Provider payment %s does not belong to payment %s", collection_id, payment.id)
+        return {"message": "Payment does not match our records, ignored"}
+    outcome = provider.finalize(db, payment, verified)
+    logger.info("Callback %s -> %s (%s)", collection_id, outcome, payment.status.value)
+    return {"message": "Processed", "outcome": outcome, "status": payment.status.value}
 
-    group = db.query(GroupBill).filter(GroupBill.id == group_id).first()
-    if not group:
-        return
 
-    if paid_count == total:
-        group.status = GroupStatus.PAID
-    elif paid_count > 0:
-        group.status = GroupStatus.PARTIAL
-    else:
-        group.status = GroupStatus.OPEN
+@router.post("/snippe")
+async def snippe_webhook(request: Request, db: Session = Depends(get_db)):
+    """
+    Snippe payment webhook.
+
+    The HMAC-SHA256 signature (X-Webhook-Signature over "{timestamp}.{raw body}") and the
+    timestamp (max 5 minutes old) are checked when SNIPPE_WEBHOOK_SECRET is set. In every
+    case the payment is re-fetched from Snippe before anything is recorded, and final
+    statuses never change, so duplicate deliveries are harmless.
+    """
+    raw = await request.body()
+    if settings.SNIPPE_WEBHOOK_SECRET and not snippe_client.verify_webhook(
+        raw, request.headers.get("X-Webhook-Timestamp"), request.headers.get("X-Webhook-Signature")
+    ):
+        raise HTTPException(status_code=400, detail="Invalid or expired webhook signature")
+    try:
+        event = json.loads(raw)
+        reference = event["data"]["reference"]
+    except (ValueError, KeyError, TypeError):
+        raise HTTPException(status_code=400, detail="Malformed webhook payload")
+
+    if not str(event.get("type", "")).startswith("payment."):
+        return {"message": "Event type ignored"}
+    payment = db.query(Payment).filter(Payment.provider_reference == reference).first()
+    if not payment:
+        logger.warning("Snippe webhook for unknown payment %s ignored", reference)
+        return {"message": "Unknown payment, ignored"}
+    return _verify_and_apply(db, payment, reference)
 
 
 @router.post("/payment")
-def payment_webhook(payload: WebhookPayload, db: Session = Depends(get_db)):
+def payment_webhook(payload: TemboCallback, db: Session = Depends(get_db)):
     """
-    Simulate payment callback from Tembo/Snippe.
+    Tembo collection callback.
 
-    Idempotent: repeated SUCCESS for same provider_reference is a no-op.
+    Tembo does not sign callbacks, so the payload's status is never trusted: the
+    collection is re-fetched from Tembo with our own credentials before anything is
+    recorded. Repeated callbacks are harmless (final statuses never change).
     """
-    payment = (
-        db.query(Payment)
-        .filter(Payment.provider_reference == payload.provider_reference)
-        .first()
-    )
+    payment = db.query(Payment).filter(Payment.provider_reference == payload.id).first()
+    if not payment and payload.idempotencyKey:
+        payment = db.query(Payment).filter(Payment.idempotency_key == payload.idempotencyKey).first()
     if not payment:
-        raise HTTPException(status_code=404, detail="Payment not found")
-
-    if payment.status == PaymentRecordStatus.SUCCESS:
-        return {"message": "Already processed", "status": "SUCCESS"}
-
-    if payload.status.upper() == "SUCCESS":
-        payment.status = PaymentRecordStatus.SUCCESS
-
-        participant = db.query(Participant).filter(Participant.id == payment.participant_id).first()
-        if participant:
-            participant.amount_paid = participant.amount_due
-            participant.payment_status = PaymentStatus.PAID
-
-        _update_group_progress(db, payment.group_id)
-        db.commit()
-        logger.info("Payment %s marked SUCCESS", payload.provider_reference)
-        return {"message": "Payment recorded", "status": "SUCCESS"}
-
-    if payload.status.upper() == "FAILED":
-        payment.status = PaymentRecordStatus.FAILED
-        db.commit()
-        return {"message": "Payment marked failed", "status": "FAILED"}
-
-    return {"message": "Unknown status", "status": payload.status}
+        logger.warning("Callback for unknown Tembo collection %s ignored", payload.id)
+        return {"message": "Unknown collection, ignored"}
+    return _verify_and_apply(db, payment, payload.id)
